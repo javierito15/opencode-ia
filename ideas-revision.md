@@ -7,3 +7,6 @@
 - [ ] **Binario:** compila bien; revisar que `./weather` guarde datos en `~/.config/weather-cli/`.
 - [ ] **Escalabilidad:** ¿qué tan fácil será expandir con nuevas funcionalidades?
 - [ ] **Carga:** ¿hay estado de carga en las tareas asíncronas?
+- [ ] ** 7 day forecast:: agregar la posibilidad de obtener el pronostrico del clima para los proximos 7 dias
+
+## checklist adicional

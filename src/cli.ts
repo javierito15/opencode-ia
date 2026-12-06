@@ -1,9 +1,15 @@
 import { cyan, cyanBold, dim, green, red, yellow } from "./colors.ts";
-import { getWeather, searchCity } from "./open-meteo.ts";
+import { getForecast, getWeather, searchCity } from "./open-meteo.ts";
 import { loadState, saveState } from "./storage.ts";
 import type { AppState, City } from "./types.ts";
+import { describeWeatherCode } from "./weather-codes.ts";
 
 const LINE = "═".repeat(40);
+const DAY_FORMATTER = new Intl.DateTimeFormat("es-ES", {
+  weekday: "short",
+  day: "2-digit",
+  month: "2-digit",
+});
 
 function unitSymbol(state: AppState): string {
   return state.unit === "C" ? "°C" : "°F";
@@ -11,6 +17,11 @@ function unitSymbol(state: AppState): string {
 
 function formatCity(city: City): string {
   return city.country ? `${city.name}, ${city.country}` : city.name;
+}
+
+function formatDay(date: string): string {
+  const parsed = new Date(`${date}T12:00:00`);
+  return Number.isNaN(parsed.getTime()) ? date : DAY_FORMATTER.format(parsed);
 }
 
 function renderMenu(state: AppState): void {
@@ -22,6 +33,8 @@ function renderMenu(state: AppState): void {
   console.log("  3. Buscar y agregar ciudad");
   console.log("  4. Eliminar ciudad");
   console.log("  5. Establecer ciudad default");
+  console.log("  6. Pronóstico 7 días (ciudad default)");
+  console.log("  7. Pronóstico 7 días (elegir ciudad)");
   console.log(`  8. Ajustes (${unitSymbol(state)})`);
   console.log("  9. Salir");
   console.log(cyan(LINE));
@@ -76,6 +89,39 @@ async function showAll(state: AppState): Promise<void> {
   for (const city of state.cities) {
     await printWeather(city, state);
   }
+}
+
+async function printForecast(city: City, state: AppState): Promise<void> {
+  const forecast = await getForecast(city, state.unit);
+  console.log(`  ${cyan(formatCity(city))} ${dim("— próximos 7 días")}`);
+
+  for (const day of forecast.days) {
+    const temps = yellow(
+      `${day.max.toFixed(1)} ${forecast.unitLabel} / ${day.min.toFixed(1)} ${forecast.unitLabel}`,
+    );
+    const rain =
+      day.precipitationProbability !== undefined
+        ? dim(` · ${day.precipitationProbability}% lluvia`)
+        : "";
+    console.log(
+      `  ${dim(formatDay(day.date))} · ${temps} · ${describeWeatherCode(day.weatherCode)}${rain}`,
+    );
+  }
+}
+
+async function showDefaultForecast(state: AppState): Promise<void> {
+  const city = state.cities.find((item) => item.id === state.defaultCityId);
+  if (!city) {
+    console.log("  Aún no hay ciudad default. Agrega una con la opción 3 y elígela con la 5.");
+    return;
+  }
+  await printForecast(city, state);
+}
+
+async function showCityForecast(state: AppState): Promise<void> {
+  const city = chooseCity(state, "Pronóstico de 7 días:");
+  if (!city) return;
+  await printForecast(city, state);
 }
 
 async function addCity(state: AppState): Promise<void> {
@@ -160,6 +206,12 @@ export async function run(): Promise<void> {
         case "5":
           await setDefault(state);
           break;
+        case "6":
+          await showDefaultForecast(state);
+          break;
+        case "7":
+          await showCityForecast(state);
+          break;
         case "8":
           await toggleUnit(state);
           break;
@@ -167,7 +219,7 @@ export async function run(): Promise<void> {
           console.log(green("  ¡Hasta luego!"));
           return;
         default:
-          console.log(red("  Opción no válida. Elige 1, 2, 3, 4, 5, 8 o 9."));
+          console.log(red("  Opción no válida. Elige 1, 2, 3, 4, 5, 6, 7, 8 o 9."));
       }
     } catch (error) {
       console.log(red(`  Error: ${error instanceof Error ? error.message : String(error)}`));

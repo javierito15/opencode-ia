@@ -21,12 +21,36 @@ type ForecastResponse = {
   current_units?: {
     temperature_2m?: string;
   };
+  daily?: {
+    time?: string[];
+    temperature_2m_max?: Array<number | null>;
+    temperature_2m_min?: Array<number | null>;
+    weather_code?: Array<number | null>;
+    precipitation_probability_max?: Array<number | null>;
+  };
+  daily_units?: {
+    temperature_2m_max?: string;
+    temperature_2m_min?: string;
+  };
 };
 
 export type Weather = {
   temperature: number;
   unitLabel: string;
   time?: string;
+};
+
+export type DailyForecast = {
+  date: string;
+  max: number;
+  min: number;
+  weatherCode: number;
+  precipitationProbability?: number;
+};
+
+export type Forecast = {
+  days: DailyForecast[];
+  unitLabel: string;
 };
 
 export async function searchCity(query: string): Promise<City | null> {
@@ -71,6 +95,59 @@ export async function getWeather(city: City, unit: Unit): Promise<Weather> {
     temperature,
     unitLabel: data.current_units?.temperature_2m ?? (unit === "F" ? "°F" : "°C"),
     time: data.current?.time,
+  };
+}
+
+export async function getForecast(city: City, unit: Unit, days = 7): Promise<Forecast> {
+  const url = new URL(FORECAST_URL);
+  url.search = new URLSearchParams({
+    latitude: String(city.latitude),
+    longitude: String(city.longitude),
+    daily: "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max",
+    forecast_days: String(days),
+    temperature_unit: unit === "F" ? "fahrenheit" : "celsius",
+    timezone: "auto",
+  }).toString();
+
+  const data = await fetchJson<ForecastResponse>(url);
+  const times = data.daily?.time ?? [];
+  const maxima = data.daily?.temperature_2m_max ?? [];
+  const minima = data.daily?.temperature_2m_min ?? [];
+  const codes = data.daily?.weather_code ?? [];
+  const precipitations = data.daily?.precipitation_probability_max ?? [];
+
+  const forecastDays: DailyForecast[] = [];
+  for (let index = 0; index < times.length; index += 1) {
+    const date = times[index];
+    const max = maxima[index];
+    const min = minima[index];
+    const weatherCode = codes[index];
+    if (
+      typeof date !== "string" ||
+      typeof max !== "number" ||
+      typeof min !== "number" ||
+      typeof weatherCode !== "number"
+    ) {
+      continue;
+    }
+
+    const precipitation = precipitations[index];
+    forecastDays.push({
+      date,
+      max,
+      min,
+      weatherCode,
+      ...(typeof precipitation === "number" ? { precipitationProbability: precipitation } : {}),
+    });
+  }
+
+  if (forecastDays.length === 0) {
+    throw new Error("La API no devolvió el pronóstico");
+  }
+
+  return {
+    days: forecastDays,
+    unitLabel: data.daily_units?.temperature_2m_max ?? (unit === "F" ? "°F" : "°C"),
   };
 }
 
